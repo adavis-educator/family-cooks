@@ -42,7 +42,10 @@ export default function Plan() {
     setCreating(false)
     if (error) return alert(error.message)
     if (created) {
-      if (previousPlanId) localStorage.removeItem(`shopping:${previousPlanId}`)
+      if (previousPlanId) {
+        localStorage.removeItem(`shopping:${previousPlanId}`)
+        localStorage.removeItem(`pantry-checked:${previousPlanId}`)
+      }
       setPlan(created)
       setPlanRecipes([])
     }

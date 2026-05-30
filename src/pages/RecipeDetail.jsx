@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js'
 import { CATEGORY_LABELS, TAG_GROUPS } from '../lib/tags.js'
+import { highlightQuantities } from '../lib/highlight.js'
 
 export default function RecipeDetail() {
   const { id } = useParams()
@@ -13,6 +14,7 @@ export default function RecipeDetail() {
   const [form, setForm] = useState({ title: '', servings: '', tags: [], notes: '' })
   const [newPhoto, setNewPhoto] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [tab, setTab] = useState('ingredients')
 
   useEffect(() => {
     (async () => {
@@ -79,9 +81,17 @@ export default function RecipeDetail() {
   }, {})
   const steps = Array.isArray(recipe.steps) ? [...recipe.steps].sort((a, b) => a.order - b.order) : []
 
+  const tabClass = (active) =>
+    `px-4 py-3 text-sm font-medium border-b-2 -mb-px transition-colors ${
+      active
+        ? 'border-gray-900 text-gray-900'
+        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+    }`
+
   return (
     <div className="space-y-6">
       <Link to="/recipes" className="text-sm text-gray-600 hover:text-gray-900 no-print">← Back to recipes</Link>
+
       <div className="bg-white p-6 rounded-lg border border-gray-200">
         {!editing ? (
           <>
@@ -182,29 +192,57 @@ export default function RecipeDetail() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-lg border border-gray-200">
-          <h2 className="text-lg font-semibold mb-3">Ingredients</h2>
-          {Object.entries(ingredientsByCategory).map(([cat, items]) => (
-            <div key={cat} className="mb-4">
-              <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">{CATEGORY_LABELS[cat] || cat}</div>
-              <ul className="space-y-1">
-                {items.map((i) => <li key={i.id} className="text-sm text-gray-800">{i.display_text}</li>)}
-              </ul>
-            </div>
-          ))}
+      {/* Tabs */}
+      <div className="bg-white rounded-lg border border-gray-200">
+        <div className="border-b border-gray-200 px-2 no-print">
+          <nav className="flex" role="tablist">
+            <button onClick={() => setTab('ingredients')} className={tabClass(tab === 'ingredients')} role="tab">
+              Ingredients
+            </button>
+            <button onClick={() => setTab('cook')} className={tabClass(tab === 'cook')} role="tab">
+              Cook
+            </button>
+          </nav>
         </div>
-        <div className="bg-white p-6 rounded-lg border border-gray-200">
-          <h2 className="text-lg font-semibold mb-3">Steps</h2>
-          <ol className="space-y-3">
-            {steps.map((s) => (
-              <li key={s.order} className="flex gap-3">
-                <span className="font-semibold text-gray-500 shrink-0">{s.order}.</span>
-                <span className="text-sm text-gray-800">{s.text}</span>
-              </li>
+
+        {tab === 'ingredients' && (
+          <div className="p-6">
+            {Object.entries(ingredientsByCategory).map(([cat, items]) => (
+              <div key={cat} className="mb-5 last:mb-0">
+                <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                  {CATEGORY_LABELS[cat] || cat}
+                </div>
+                <ul className="space-y-1">
+                  {items.map((i) => <li key={i.id} className="text-base text-gray-800">{i.display_text}</li>)}
+                </ul>
+              </div>
             ))}
-          </ol>
-        </div>
+          </div>
+        )}
+
+        {tab === 'cook' && (
+          <div className="p-6">
+            <ol className="space-y-6">
+              {steps.map((s) => {
+                const parts = highlightQuantities(s.text)
+                return (
+                  <li key={s.order} className="flex gap-4">
+                    <span className="shrink-0 w-9 h-9 rounded-full border-2 border-gray-900 text-gray-900 flex items-center justify-center font-bold text-base">
+                      {s.order}
+                    </span>
+                    <span className="text-lg md:text-xl text-gray-900 leading-[1.6] pt-1">
+                      {parts.map((p, i) =>
+                        typeof p === 'string'
+                          ? <span key={i}>{p}</span>
+                          : <strong key={i} className="font-semibold">{p.bold}</strong>
+                      )}
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        )}
       </div>
 
       {recipe.notes && (

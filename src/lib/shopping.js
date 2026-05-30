@@ -1,13 +1,12 @@
 import { CATEGORIES } from './tags.js'
 
-// Aggregate ingredients across recipes.
-// - Group by normalized name (lowercase, trimmed)
-// - Within each name, group by unit (exact match)
-// - Sum quantity only when name AND unit match
-// - If a name has multiple units, list each unit-group as a separate line
-// - Staples: just the name, no quantities
+// Aggregate ingredients across recipes; optionally append pantry items per category.
+// - Recipe ingredients: group by normalized name + unit, sum quantity only when both match.
+// - Multiple units for one name → multiple lines.
+// - Staples: name only, no quantity.
+// - Pantry items: appended at end of their category; never sum; show qty+unit if set.
 // Returns: [{ category, lines: [{ key, label }] }] in order: staple, produce, protein, dairy, dry_goods
-export function buildShoppingList(ingredients) {
+export function buildShoppingList(ingredients, pantryItems = []) {
   const sections = {}
   for (const cat of CATEGORIES) sections[cat] = new Map()
 
@@ -40,6 +39,7 @@ export function buildShoppingList(ingredients) {
   }
 
   const result = []
+  const order = ['staple', 'produce', 'protein', 'dairy', 'dry_goods']
 
   if (sections.staple && sections.staple.size > 0) {
     result.push({
@@ -66,7 +66,32 @@ export function buildShoppingList(ingredients) {
     result.push({ category: cat, lines })
   }
 
+  // Pantry items: append at end of their category section (creating section if needed).
+  for (const item of pantryItems) {
+    const cat = item.category
+    let section = result.find((s) => s.category === cat)
+    if (!section) {
+      section = { category: cat, lines: [] }
+      // insert in canonical order
+      const insertIdx = result.findIndex((s) => order.indexOf(s.category) > order.indexOf(cat))
+      if (insertIdx === -1) result.push(section)
+      else result.splice(insertIdx, 0, section)
+    }
+    section.lines.push({
+      key: `pantry|${item.id}`,
+      label: formatPantryLabel(item),
+    })
+  }
+
   return result
+}
+
+function formatPantryLabel(item) {
+  const parts = []
+  if (item.default_quantity != null) parts.push(formatQty(item.default_quantity))
+  if (item.default_unit) parts.push(item.default_unit)
+  parts.push(item.name)
+  return parts.join(' ')
 }
 
 function formatQty(n) {
