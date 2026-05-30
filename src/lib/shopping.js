@@ -5,7 +5,7 @@ import { CATEGORIES } from './tags.js'
 // - Multiple units for one name → multiple lines.
 // - Staples: name only, no quantity.
 // - Pantry items: appended at end of their category; never sum; show qty+unit if set.
-// Returns: [{ category, lines: [{ key, label }] }] in order: staple, produce, protein, dairy, dry_goods
+// Returns: [{ category, lines: [{ key, label }] }] in CATEGORIES order.
 export function buildShoppingList(ingredients, pantryItems = []) {
   const sections = {}
   for (const cat of CATEGORIES) sections[cat] = new Map()
@@ -39,41 +39,39 @@ export function buildShoppingList(ingredients, pantryItems = []) {
   }
 
   const result = []
-  const order = ['staple', 'produce', 'protein', 'dairy', 'dry_goods']
 
-  if (sections.staple && sections.staple.size > 0) {
-    result.push({
-      category: 'staple',
-      lines: Array.from(sections.staple.values())
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((g) => ({ key: `staple|${g.name}`, label: g.name })),
-    })
-  }
-
-  for (const cat of ['produce', 'protein', 'dairy', 'dry_goods']) {
+  // Render sections in canonical CATEGORIES order.
+  for (const cat of CATEGORIES) {
     const sec = sections[cat]
     if (!sec || sec.size === 0) continue
-    const lines = []
     const groups = Array.from(sec.values()).sort((a, b) => a.name.localeCompare(b.name))
-    for (const group of groups) {
-      for (const bucket of group.units.values()) {
-        const qty = bucket.hasQuantity ? formatQty(bucket.quantity) : ''
-        const unit = bucket.unit || ''
-        const label = [qty, unit, group.name].filter(Boolean).join(' ')
-        lines.push({ key: `${cat}|${group.name}|${unit}`, label })
+    const lines = []
+    if (cat === 'staple') {
+      for (const g of groups) {
+        lines.push({ key: `staple|${g.name}`, label: g.name })
+      }
+    } else {
+      for (const group of groups) {
+        for (const bucket of group.units.values()) {
+          const qty = bucket.hasQuantity ? formatQty(bucket.quantity) : ''
+          const unit = bucket.unit || ''
+          const label = [qty, unit, group.name].filter(Boolean).join(' ')
+          lines.push({ key: `${cat}|${group.name}|${unit}`, label })
+        }
       }
     }
     result.push({ category: cat, lines })
   }
 
-  // Pantry items: append at end of their category section (creating section if needed).
+  // Pantry items: append into their category section (create section if absent).
   for (const item of pantryItems) {
     const cat = item.category
     let section = result.find((s) => s.category === cat)
     if (!section) {
       section = { category: cat, lines: [] }
-      // insert in canonical order
-      const insertIdx = result.findIndex((s) => order.indexOf(s.category) > order.indexOf(cat))
+      const insertIdx = result.findIndex(
+        (s) => CATEGORIES.indexOf(s.category) > CATEGORIES.indexOf(cat)
+      )
       if (insertIdx === -1) result.push(section)
       else result.splice(insertIdx, 0, section)
     }
