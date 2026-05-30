@@ -45,6 +45,7 @@ export default function Plan() {
       if (previousPlanId) {
         localStorage.removeItem(`shopping:${previousPlanId}`)
         localStorage.removeItem(`pantry-checked:${previousPlanId}`)
+        localStorage.removeItem(`pantry-qty:${previousPlanId}`)
       }
       setPlan(created)
       setPlanRecipes([])

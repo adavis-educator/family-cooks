@@ -11,6 +11,7 @@ export default function Shopping() {
   const [ingredients, setIngredients] = useState([])
   const [pantryItems, setPantryItems] = useState([])
   const [pantryChecked, setPantryChecked] = useState({})   // Section B → C inclusion
+  const [pantryQty, setPantryQty] = useState({})            // Section B qty overrides
   const [shoppingChecked, setShoppingChecked] = useState({}) // Section C strikethrough
   const [loading, setLoading] = useState(true)
   const [showPantry, setShowPantry] = useState(false)
@@ -45,6 +46,10 @@ export default function Shopping() {
       if (pSaved) {
         try { setPantryChecked(JSON.parse(pSaved)) } catch { /* ignore */ }
       }
+      const qSaved = localStorage.getItem(`pantry-qty:${active.id}`)
+      if (qSaved) {
+        try { setPantryQty(JSON.parse(qSaved)) } catch { /* ignore */ }
+      }
     }
 
     const { data: pantry } = await supabase
@@ -67,9 +72,24 @@ export default function Shopping() {
     if (plan) localStorage.setItem(`pantry-checked:${plan.id}`, JSON.stringify(pantryChecked))
   }, [pantryChecked, plan])
 
+  useEffect(() => {
+    if (plan) localStorage.setItem(`pantry-qty:${plan.id}`, JSON.stringify(pantryQty))
+  }, [pantryQty, plan])
+
+  // Resolve effective quantity per item: user override → default → null
+  function effectiveQty(item) {
+    const override = pantryQty[item.id]
+    if (override !== undefined && override !== '' && !Number.isNaN(Number(override))) {
+      return Number(override)
+    }
+    return item.default_quantity
+  }
+
   const checkedPantry = useMemo(
-    () => pantryItems.filter((p) => pantryChecked[p.id]),
-    [pantryItems, pantryChecked]
+    () => pantryItems
+      .filter((p) => pantryChecked[p.id])
+      .map((p) => ({ ...p, default_quantity: effectiveQty(p) })),
+    [pantryItems, pantryChecked, pantryQty]
   )
 
   const sections = useMemo(
@@ -138,21 +158,38 @@ export default function Shopping() {
                     {CATEGORY_LABELS[cat]}
                   </div>
                   <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-                    {items.map((item) => (
-                      <li key={item.id} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={!!pantryChecked[item.id]}
-                          onChange={() => togglePantry(item.id)}
-                          className="h-4 w-4"
-                        />
-                        <span className="text-sm">
-                          {item.default_quantity != null ? `${item.default_quantity} ` : ''}
-                          {item.default_unit ? `${item.default_unit} ` : ''}
-                          {item.name}
-                        </span>
-                      </li>
-                    ))}
+                    {items.map((item) => {
+                      const isChecked = !!pantryChecked[item.id]
+                      const qtyValue = pantryQty[item.id] !== undefined
+                        ? pantryQty[item.id]
+                        : (item.default_quantity ?? '')
+                      return (
+                        <li key={item.id} className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => togglePantry(item.id)}
+                            className="h-4 w-4 shrink-0"
+                          />
+                          {isChecked && (
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={qtyValue}
+                              onChange={(e) => setPantryQty((q) => ({ ...q, [item.id]: e.target.value }))}
+                              className="w-14 px-1.5 py-0.5 border border-gray-300 rounded text-sm"
+                              aria-label={`Quantity of ${item.name}`}
+                            />
+                          )}
+                          <span className="text-sm">
+                            {!isChecked && item.default_quantity != null ? `${item.default_quantity} ` : ''}
+                            {item.default_unit ? `${item.default_unit} ` : ''}
+                            {item.name}
+                          </span>
+                        </li>
+                      )
+                    })}
                   </ul>
                 </div>
               )
