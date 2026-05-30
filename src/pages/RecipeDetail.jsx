@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js'
 import { CATEGORY_LABELS, TAG_GROUPS } from '../lib/tags.js'
-import { highlightQuantities } from '../lib/highlight.js'
+import { highlightStepText } from '../lib/highlight.js'
 
 export default function RecipeDetail() {
   const { id } = useParams()
@@ -15,6 +15,10 @@ export default function RecipeDetail() {
   const [newPhoto, setNewPhoto] = useState(null)
   const [saving, setSaving] = useState(false)
   const [tab, setTab] = useState('ingredients')
+  const [checkedSteps, setCheckedSteps] = useState({})
+
+  // Reset cooking checkbox state when switching recipes
+  useEffect(() => { setCheckedSteps({}) }, [id])
 
   useEffect(() => {
     (async () => {
@@ -224,13 +228,24 @@ export default function RecipeDetail() {
           <div className="p-6">
             <ol className="space-y-6">
               {steps.map((s) => {
-                const parts = highlightQuantities(s.text)
+                const parts = highlightStepText(s.text, ingredients)
+                const isChecked = !!checkedSteps[s.order]
                 return (
                   <li key={s.order} className="flex gap-4">
-                    <span className="shrink-0 w-9 h-9 rounded-full border-2 border-gray-900 text-gray-900 flex items-center justify-center font-bold text-base">
+                    <button
+                      type="button"
+                      onClick={() => setCheckedSteps((c) => ({ ...c, [s.order]: !c[s.order] }))}
+                      aria-pressed={isChecked}
+                      aria-label={`Step ${s.order}${isChecked ? ', done' : ''}`}
+                      className={`shrink-0 w-11 h-11 rounded-full border-2 border-gray-900 flex items-center justify-center font-bold text-base transition-colors no-print ${
+                        isChecked ? 'bg-gray-900 text-white' : 'bg-white text-gray-900 hover:bg-gray-50'
+                      }`}
+                    >
                       {s.order}
-                    </span>
-                    <span className="text-lg md:text-xl text-gray-900 leading-[1.6] pt-1">
+                    </button>
+                    <span className={`text-lg md:text-xl leading-[1.6] pt-2 transition-colors ${
+                      isChecked ? 'text-gray-400' : 'text-gray-900'
+                    }`}>
                       {parts.map((p, i) =>
                         typeof p === 'string'
                           ? <span key={i}>{p}</span>
