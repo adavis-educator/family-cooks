@@ -16,6 +16,7 @@ export default function Layout() {
             <NavLink to="/recipes" className={linkClass}>Recipes</NavLink>
             <NavLink to="/plan" className={linkClass}>Plan</NavLink>
             <NavLink to="/shopping" className={linkClass}>Shopping</NavLink>
+            <NavLink to="/history" className={linkClass}>History</NavLink>
             <button
               onClick={() => supabase.auth.signOut()}
               className="ml-2 text-sm text-gray-500 hover:text-gray-900"

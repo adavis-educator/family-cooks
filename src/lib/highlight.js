@@ -1,7 +1,11 @@
-// Render-time bolding for step text. Two sources:
-// 1. Ingredient display_text matches (e.g., "1/2 cup olive oil") — full phrase
-// 2. Quantity patterns via regex (e.g., "5 minutes") — fallback for things not in
-//    the ingredients list
+// Render-time bolding for step text. Strategy:
+// 1. Find every occurrence of each ingredient phrase (display_text and name)
+//    in the step text.
+// 2. For each match, look at the chars immediately before it: if they form a
+//    quantity pattern (e.g., "1/2 cup", "3 lb"), extend the bold span backwards
+//    to include the quantity so "1/2 cup olive oil" bolds as one phrase.
+// 3. Also pick up free-standing quantity patterns ("5 minutes") as a fallback.
+// 4. Merge overlapping spans, then render.
 // Underlying JSON is untouched.
 
 const UNITS = [
@@ -26,16 +30,15 @@ const UNITS = [
 
 const NUM = String.raw`\d+(?:[./]\d+)?(?:-\d+(?:[./]\d+)?)?`
 const UNIT_GROUP = `(?:${UNITS.join('|')})`
-const QTY_RE_SOURCE = String.raw`\b(${NUM}(?:[-\s]+${UNIT_GROUP})+)\b`
+const QTY_RE_SOURCE = String.raw`\b${NUM}(?:[-\s]+${UNIT_GROUP})+\b`
 
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 /**
- * Find phrases to bold in step text.
- * Pass ingredients (with display_text) to bold full ingredient phrases.
- * Quantity regex is always applied as fallback.
+ * Build bold spans for step text. Ingredients param can be empty (then only
+ * quantity patterns are bolded).
  *
  * @returns array of strings and { bold: string } parts for rendering
  */
@@ -44,30 +47,52 @@ export function highlightStepText(text, ingredients = []) {
 
   const spans = [] // { start, end }
 
-  // 1. Ingredient display_text matches. Sort longest-first so "extra virgin olive oil"
-  //    wins over "olive oil" when both appear in step text.
-  const displayTexts = ingredients
-    .map((i) => (i.display_text || '').trim())
-    .filter((dt) => dt.length > 1)
-    .sort((a, b) => b.length - a.length)
+  // Collect unique ingredient phrases: both display_text and name.
+  // Sort longest first so "extra virgin olive oil" wins over "olive oil"
+  // when both could match.
+  const phraseSet = new Set()
+  for (const ing of ingredients) {
+    if (ing.display_text && ing.display_text.trim().length > 1) {
+      phraseSet.add(ing.display_text.trim())
+    }
+    if (ing.name && ing.name.trim().length > 1) {
+      phraseSet.add(ing.name.trim())
+    }
+  }
+  const phrases = Array.from(phraseSet).sort((a, b) => b.length - a.length)
 
-  for (const dt of displayTexts) {
-    const re = new RegExp(escapeRegex(dt), 'gi')
+  // Pattern for matching a quantity at the END of a string (so we can look
+  // back from an ingredient match position to see if a quantity precedes).
+  const qtyTailPattern = new RegExp(QTY_RE_SOURCE + String.raw`\s*$`, 'i')
+
+  for (const phrase of phrases) {
+    // Word-boundary so "salt" doesn't match "saltwater"
+    const re = new RegExp(String.raw`\b` + escapeRegex(phrase) + String.raw`\b`, 'gi')
     let m
     while ((m = re.exec(text)) !== null) {
-      spans.push({ start: m.index, end: m.index + m[0].length })
+      let start = m.index
+      const end = m.index + m[0].length
+
+      // Look backwards: if a quantity pattern sits right before this phrase,
+      // extend the bold span to include it.
+      const before = text.slice(0, start)
+      const tail = before.match(qtyTailPattern)
+      if (tail) start = tail.index
+
+      spans.push({ start, end })
       if (m.index === re.lastIndex) re.lastIndex++
     }
   }
 
-  // 2. Quantity regex matches (catches things not in ingredients list)
+  // Free-standing quantity patterns (e.g., "5 minutes", "30 to 40 minutes")
+  // not tied to any ingredient.
   const qtyRe = new RegExp(QTY_RE_SOURCE, 'gi')
   let m
   while ((m = qtyRe.exec(text)) !== null) {
     spans.push({ start: m.index, end: m.index + m[0].length })
   }
 
-  // 3. Sort and merge overlapping spans
+  // Sort and merge overlapping/adjacent spans
   spans.sort((a, b) => a.start - b.start || a.end - b.end)
   const merged = []
   for (const s of spans) {
@@ -79,7 +104,7 @@ export function highlightStepText(text, ingredients = []) {
     }
   }
 
-  // 4. Slice text into parts
+  // Slice text into rendered parts
   const parts = []
   let lastIdx = 0
   for (const sp of merged) {

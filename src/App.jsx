@@ -4,6 +4,7 @@ import Recipes from './pages/Recipes.jsx'
 import RecipeDetail from './pages/RecipeDetail.jsx'
 import Plan from './pages/Plan.jsx'
 import Shopping from './pages/Shopping.jsx'
+import History from './pages/History.jsx'
 import Layout from './components/Layout.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 
@@ -17,6 +18,7 @@ export default function App() {
         <Route path="/recipes/:id" element={<RecipeDetail />} />
         <Route path="/plan" element={<Plan />} />
         <Route path="/shopping" element={<Shopping />} />
+        <Route path="/history" element={<History />} />
       </Route>
     </Routes>
   )

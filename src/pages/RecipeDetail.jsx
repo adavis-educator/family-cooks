@@ -16,9 +16,25 @@ export default function RecipeDetail() {
   const [saving, setSaving] = useState(false)
   const [tab, setTab] = useState('ingredients')
   const [checkedSteps, setCheckedSteps] = useState({})
+  const [cookHistory, setCookHistory] = useState([])
+  const [historyExpanded, setHistoryExpanded] = useState(false)
 
   // Reset cooking checkbox state when switching recipes
   useEffect(() => { setCheckedSteps({}) }, [id])
+
+  // Load cooking history for this recipe
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from('meal_plan_recipes')
+        .select('cooked_date, meal_plans(name)')
+        .eq('recipe_id', id)
+        .eq('cooked', true)
+        .not('cooked_date', 'is', null)
+        .order('cooked_date', { ascending: false })
+      setCookHistory(data || [])
+    })()
+  }, [id])
 
   useEffect(() => {
     (async () => {
@@ -195,6 +211,46 @@ export default function RecipeDetail() {
           </div>
         )}
       </div>
+
+      {/* Cooking history */}
+      {cookHistory.length > 0 && (
+        <div className="bg-white p-4 rounded-lg border border-gray-200 no-print">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-sm">
+              <span className="font-medium text-gray-900">
+                Cooked {cookHistory.length} {cookHistory.length === 1 ? 'time' : 'times'}.
+              </span>{' '}
+              <span className="text-gray-600">
+                Last: {new Date(cookHistory[0].cooked_date).toLocaleDateString('en-US', {
+                  month: 'short', day: 'numeric', year: 'numeric',
+                })}
+              </span>
+            </div>
+            {cookHistory.length > 1 && (
+              <button onClick={() => setHistoryExpanded((v) => !v)}
+                className="text-xs text-gray-600 hover:text-gray-900 shrink-0">
+                {historyExpanded ? 'Hide' : 'Show all'}
+              </button>
+            )}
+          </div>
+          {historyExpanded && (
+            <ul className="mt-3 space-y-1 text-sm divide-y divide-gray-100">
+              {cookHistory.map((c, idx) => (
+                <li key={idx} className="flex items-center justify-between pt-1">
+                  <span className="text-gray-800">
+                    {new Date(c.cooked_date).toLocaleDateString('en-US', {
+                      weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+                    })}
+                  </span>
+                  {c.meal_plans?.name && (
+                    <span className="text-xs text-gray-500">{c.meal_plans.name}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="bg-white rounded-lg border border-gray-200">
